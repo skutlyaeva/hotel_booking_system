@@ -1,0 +1,50 @@
+name: hotel-study
+
+services:
+  db:
+    image: postgres:16
+    command: ["postgres", "-c", "timezone=Europe/Moscow"]
+    environment:
+      POSTGRES_DB: hotel
+      POSTGRES_USER: hotel_owner
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Задайте POSTGRES_PASSWORD в .env}
+    ports:
+      - "127.0.0.1:5433:5432"
+    volumes:
+      - hotel_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "hotel_owner", "-d", "hotel"]
+      interval: 2s
+      timeout: 3s
+      retries: 20
+
+  setup:
+    build: .
+    image: hotel-study-app:local
+    command: ["python", "-m", "scripts.manage", "setup"]
+    environment:
+      PGHOST: db
+      PGDATABASE: hotel
+      PGUSER: hotel_owner
+      PGPASSWORD: ${POSTGRES_PASSWORD:?Задайте POSTGRES_PASSWORD в .env}
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD:?Добавьте APP_DB_PASSWORD командой python3 -m scripts.manage init-env}
+    depends_on:
+      db:
+        condition: service_healthy
+
+  api:
+    image: hotel-study-app:local
+    pull_policy: never
+    environment:
+      PGHOST: db
+      PGDATABASE: hotel
+      PGUSER: hotel_app
+      PGPASSWORD: ${APP_DB_PASSWORD:?Добавьте APP_DB_PASSWORD командой python3 -m scripts.manage init-env}
+    ports:
+      - "127.0.0.1:8000:8000"
+    depends_on:
+      setup:
+        condition: service_completed_successfully
+
+volumes:
+  hotel_data:
